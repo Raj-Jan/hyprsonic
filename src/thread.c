@@ -38,14 +38,21 @@ static void* thread_func(void* arg)
 		mem.data = 0;
 		mem.size = 0;
 
-		CURL* curl = curl_easy_init();
-		curl_easy_setopt(curl, CURLOPT_URL, url);
-		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
-		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &mem);
+		while (1)
+		{
+			CURL* curl = curl_easy_init();
+			curl_easy_setopt(curl, CURLOPT_URL, url);
+			curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+			curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+			curl_easy_setopt(curl, CURLOPT_WRITEDATA, &mem);
 
-		curl_easy_perform(curl);
-		curl_easy_cleanup(curl);
+			CURLcode ret = curl_easy_perform(curl);
+			curl_easy_cleanup(curl);
+
+			if (ret == CURLE_OK) break;
+			
+			sleep(10);
+		}
 
 		int width, height, channels;
     	uint8_t* image = stbi_load_from_memory(

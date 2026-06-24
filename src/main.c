@@ -19,6 +19,7 @@
 #define frames_per_second 60
 #define frames_per_minute (frames_per_second * 60)
 #define frames_per_hour (frames_per_minute * 60)
+#define frames_per_day (frames_per_hour * 24)
 #define frames_per_sample (frames_per_second / 2)
 
 static void set_directory(const char* path)
@@ -85,7 +86,7 @@ static int frame_panel(wayland_core_t *core, wayland_tile_t* tile, panel_t *pane
 			"/usr/bin/spotify-launcher",
 			"/usr/bin/blender",
 			"/usr/bin/krita",
-			"/usr/bin/osu"
+			"/usr/bin/osu-lazer"
 		};
 
 		for (int i = 0; i < 8; i++)
@@ -148,7 +149,7 @@ static long time_measure(struct timespec* tm)
 
 int main(int argc, char* argv[], char* envp[])
 {
-	set_directory("/home/remi/.cache/status-bar");
+	set_directory("/home/remi/.cache/hyprsonic");
 
 	wayland_core_t core;
 	wayland_core_create(&core);
@@ -236,6 +237,7 @@ int main(int argc, char* argv[], char* envp[])
 					+ (frames_per_second * tm.tm_sec)
 					+ (frames_per_minute * tm.tm_min)
 					+ (frames_per_hour * tm.tm_hour);
+				time_new = time_new % frames_per_day;
 
 				struct itimerspec time;
 				time.it_interval.tv_sec = 0;
