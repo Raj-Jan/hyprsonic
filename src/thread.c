@@ -12,6 +12,11 @@ typedef struct {
 	uint64_t size;
 } memory_t;
 
+typedef struct {
+	panel_t *panel;
+	char *url;
+} message_t;
+
 static size_t write_callback(char* contents, size_t size, size_t nmemb, void* userp)
 {
 	memory_t* mem = userp;
@@ -29,11 +34,13 @@ static size_t write_callback(char* contents, size_t size, size_t nmemb, void* us
 
 static void* thread_func(void* arg)
 {
-	panel_t *panel = arg;
+	int fd = ((core_t *)arg)->thread_read;
 
-	char* url;
-	while (read(panel->thread_read, &url, sizeof(url)) > 0)
+	message_t msg;
+	while (read(fd, &msg, sizeof(msg)) > 0)
 	{
+		char* url = msg.url;
+		panel_t *panel = msg.panel;
 		memory_t mem = {};
 		mem.data = 0;
 		mem.size = 0;
@@ -79,31 +86,32 @@ static void* thread_func(void* arg)
 	return 0;
 }
 
-void create_thread(panel_t *panel)
+void create_thread(core_t *core)
 {
 	int fd[2];
 	pipe(fd);
-	panel->thread_read = fd[0];
-	panel->thread_write = fd[1];
+	core->thread_read = fd[0];
+	core->thread_write = fd[1];
 
 	curl_global_init(CURL_GLOBAL_ALL);
 
 	pthread_t thread;
-	pthread_create(&thread, 0, thread_func, panel);
+	pthread_create(&thread, 0, thread_func, core);
 	pthread_detach(thread);
 }
-void handle_thread(panel_t *panel, const char* url)
+void handle_thread(core_t *core, panel_t *panel, char* url)
 {
 	const char* name = strrchr(url, '/') + 1;
 
 	struct stat sb;
 	if (stat(name, &sb) < 0)
 	{
-		char* str = strdup(url);
-		write(panel->thread_write, &str, sizeof(str));
+		message_t msg = { .panel = panel, .url = url };
+		write(core->thread_write, &msg, sizeof(msg));
 	}
 	else
 	{
 		panel_load_cover(panel, name);
+		free(url);
 	}
 }

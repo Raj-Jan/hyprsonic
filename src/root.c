@@ -1,4 +1,4 @@
-#include "wayland.h"
+#include "root.h"
 
 #include <fcntl.h>
 #include <string.h>
@@ -29,7 +29,7 @@ typedef enum {
 
 } wayland_flag_t;
 
-struct wayland_tile_s
+struct tile_s
 {
 	long surface;
 	long buffer;
@@ -48,34 +48,34 @@ typedef union {
 static void pointer_enter(void *data, struct wl_pointer *pointer,
 	uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y)
 {
-	wayland_core_t *core = data;
-	wayland_tile_t *tile = 0;
-	for (int i = 0; i < wayland_pool_capacity; i++)
+	root_t *root = data;
+	tile_t *tile = 0;
+	for (int i = 0; i < 2; i++)
 	{
-		struct wl_surface *surf = (void*)(core->pool[i].surface >> 7);
+		struct wl_surface *surf = (void*)(root->pool[i].surface >> 7);
 		if (surf == surface)
 		{
-			tile = &core->pool[i];
+			tile = &root->pool[i];
 		}
 	}
 	if (tile == 0) return;
 
 	tile->buffer |= wayland_flag_pointer_focus;
 	tile->buffer |= wayland_flag_pointer_enter;
-	core->pointer_x = x;
-	core->pointer_y = y;
+	root->pointer_x = x;
+	root->pointer_y = y;
 }
 static void pointer_leave(void *data, struct wl_pointer *pointer,
 	uint32_t serial, struct wl_surface *surface)
 {
-	wayland_core_t *core = data;
-	wayland_tile_t *tile = 0;
-	for (int i = 0; i < wayland_pool_capacity; i++)
+	root_t *root = data;
+	tile_t *tile = 0;
+	for (int i = 0; i < 2; i++)
 	{
-		struct wl_surface *surf = (void*)(core->pool[i].surface >> 7);
+		struct wl_surface *surf = (void*)(root->pool[i].surface >> 7);
 		if (surf == surface)
 		{
-			tile = &core->pool[i];
+			tile = &root->pool[i];
 		}
 	}
 	if (tile == 0) return;
@@ -86,23 +86,23 @@ static void pointer_leave(void *data, struct wl_pointer *pointer,
 static void pointer_motion(void *data, struct wl_pointer *pointer,
 	uint32_t time, wl_fixed_t x, wl_fixed_t y)
 {
-	wayland_core_t *core = data;
-	core->pointer_x = x;
-	core->pointer_y = y;
+	root_t *root = data;
+	root->pointer_x = x;
+	root->pointer_y = y;
 }
 static void pointer_button(void *data, struct wl_pointer *pointer,
 	uint32_t serial, uint32_t time, uint32_t button, uint32_t state)
 {
-	wayland_core_t *core = data;
+	root_t *root = data;
 
 	const long flag = (state == WL_POINTER_BUTTON_STATE_RELEASED)
 		? wayland_flag_pointer_release : wayland_flag_pointer_press;
 
-	for (int i = 0; i < wayland_pool_capacity; i++)
+	for (int i = 0; i < 2; i++)
 	{
-		if (core->pool[i].buffer & wayland_flag_pointer_focus)
+		if (root->pool[i].buffer & wayland_flag_pointer_focus)
 		{
-			core->pool[i].buffer |= flag;
+			root->pool[i].buffer |= flag;
 		}
 	}
 }
@@ -146,27 +146,27 @@ static void retire_done(void* data, struct wl_callback *callback, uint32_t)
 {
 	wl_callback_destroy(callback);
 
-	wayland_tile_t *tile = data;
+	tile_t *tile = data;
 	void* surface = (void*)(tile->surface >> 7);
 	void* layer = wl_surface_get_user_data(surface);
 
 	zwlr_layer_surface_v1_destroy(layer);
 	wl_surface_destroy(surface);
 
-	*tile = (wayland_tile_t){ };
+	*tile = (tile_t){ };
 }
 
 static void callback_done(void* data, struct wl_callback *callback, uint32_t)
 {
 	wl_callback_destroy(callback);
 
-	wayland_tile_t *tile = data;
+	tile_t *tile = data;
 	tile->surface |= wayland_flag_surface_callback_done;
 }
 
 static void buffer_release(void *data, struct wl_buffer *buffer)
 {
-	wayland_tile_t *tile = data;
+	tile_t *tile = data;
 	tile->surface |= wayland_flag_surface_buffer_release;
 }
 
@@ -175,7 +175,7 @@ static void layer_configure(void *data, struct zwlr_layer_surface_v1 *layer,
 {
 	zwlr_layer_surface_v1_ack_configure(layer, serial);
 
-	wayland_tile_t *tile = data;
+	tile_t *tile = data;
 	tile->surface |= wayland_flag_surface_layer_configure;
 
 	struct wl_buffer *buffer = (void*)(tile->buffer >> 7);
@@ -197,19 +197,19 @@ static void layer_closed(void *data, struct zwlr_layer_surface_v1 *surface_v1)
 static void seat_capabilities(void *data, struct wl_seat *seat,
 	uint32_t capabilities)
 {
-	wayland_core_t *core = data;
+	root_t *root = data;
 	if (capabilities & WL_SEAT_CAPABILITY_POINTER)
 	{
-		if (!core->pointer)
+		if (!root->pointer)
 		{
-			core->pointer = wl_seat_get_pointer(seat);
-			wl_pointer_add_listener(core->pointer, &core->listener_pointer, core);
+			root->pointer = wl_seat_get_pointer(seat);
+			wl_pointer_add_listener(root->pointer, &root->listener_pointer, root);
 		}
 	}
-	else if (core->pointer)
+	else if (root->pointer)
 	{
-		wl_pointer_destroy(core->pointer);
-		core->pointer = 0;
+		wl_pointer_destroy(root->pointer);
+		root->pointer = 0;
 	}
 }
 static void seat_name(void *data, struct wl_seat *seat,
@@ -221,28 +221,28 @@ static void seat_name(void *data, struct wl_seat *seat,
 static void registry_global(void* data, struct wl_registry* registry,
 	uint32_t name, const char* interface, uint32_t version)
 {
-	wayland_core_t* core = data;
+	root_t *root = data;
 	if (!strcmp(interface, wl_shm_interface.name))
 	{
-		core->shm = wl_registry_bind(
+		root->shm = wl_registry_bind(
 			registry, name, &wl_shm_interface, 1);
 		return;
 	}
 	if (!strcmp(interface, wl_seat_interface.name))
 	{
-		core->seat = wl_registry_bind(
+		root->seat = wl_registry_bind(
 			registry, name, &wl_seat_interface, 2);
-		wl_seat_add_listener(core->seat, &core->listener_seat, core);
+		wl_seat_add_listener(root->seat, &root->listener_seat, root);
 	}
 	else if (!strcmp(interface, wl_compositor_interface.name))
 	{
-		core->compositor = wl_registry_bind(
+		root->compositor = wl_registry_bind(
 			registry, name, &wl_compositor_interface, 4);
 		return;
 	}
 	else if (!strcmp(interface, zwlr_layer_shell_v1_interface.name))
 	{
-		core->shell = wl_registry_bind(
+		root->shell = wl_registry_bind(
 			registry, name, &zwlr_layer_shell_v1_interface, 5);
 		return;
 	}
@@ -255,9 +255,9 @@ static void registry_remove(void* data, struct wl_registry* registry,
 
 #pragma endregion
 
-void wayland_core_create(wayland_core_t *core)
+void root_create(root_t *root)
 {
-	*core = (wayland_core_t){
+	*root = (root_t){
 		.listener_seat = {
 			.capabilities = seat_capabilities,
 			.name = seat_name,
@@ -291,9 +291,9 @@ void wayland_core_create(wayland_core_t *core)
 	struct wl_display *display = wl_display_connect(0);
 	struct wl_registry *registry = wl_display_get_registry(display);
 
-	core->display = display;
+	root->display = display;
 	
-	wl_registry_add_listener(registry, &core->listener_registry, core);
+	wl_registry_add_listener(registry, &root->listener_registry, root);
 	wl_display_roundtrip(display);
 
 	while (wl_display_prepare_read(display))
@@ -301,33 +301,39 @@ void wayland_core_create(wayland_core_t *core)
 		wl_display_dispatch_pending(display);
 	}
 }
-void wayland_core_dispatch(wayland_core_t *core)
+void root_dispatch(root_t *root)
 {
-	wl_display_read_events(core->display);
-	wl_display_dispatch_pending(core->display);
+	wl_display_read_events(root->display);
+	wl_display_dispatch_pending(root->display);
 
-	while (wl_display_prepare_read(core->display) != 0)
-		wl_display_dispatch_pending(core->display);
+	while (wl_display_prepare_read(root->display) != 0)
+		wl_display_dispatch_pending(root->display);
+}
+void root_pointer(root_t *root, double* x, double* y)
+{
+	*x = wl_fixed_to_double(root->pointer_x);
+	*y = wl_fixed_to_double(root->pointer_y);
 }
 
-long wayland_tile_search(wayland_core_t *core, wayland_tile_t **tile)
+long tile_search(root_t *root)
 {
-	for (int i = 0; i < wayland_pool_capacity; i++)
+	for (int i = 0; i < 2; i++)
 	{
-		if (core->pool[i].surface == 0)
+		if (root->pool[i].surface == 0)
 		{
-			*tile = &core->pool[i];
-			return 1;
+			return i;
 		}
 	}
-	return 0;
+	return -1;
 }
-void wayland_tile_create(wayland_core_t *core, wayland_tile_t *tile,
+void tile_create(root_t *root, int t,
 	int anchor, uint32_t w, uint32_t h)
 {
-	void *surface = wl_compositor_create_surface(core->compositor);
+	tile_t *tile = &root->pool[t];
+
+	void *surface = wl_compositor_create_surface(root->compositor);
 	void *layer = zwlr_layer_shell_v1_get_layer_surface(
-		core->shell, surface, 0, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "hypsonic");
+		root->shell, surface, 0, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "hypsonic");
 	
 	tile->surface = (long)surface << 7;
 	tile->buffer = 0;
@@ -339,44 +345,41 @@ void wayland_tile_create(wayland_core_t *core, wayland_tile_t *tile,
 		ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
 		ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
 	zwlr_layer_surface_v1_set_size(layer, 0, h);
-	zwlr_layer_surface_v1_add_listener(layer, &core->listener_layer, tile);
+	zwlr_layer_surface_v1_add_listener(layer, &root->listener_layer, tile);
 
 	wl_surface_set_user_data(surface, layer);
 	wl_surface_commit(surface);
 
-	wl_display_flush(core->display);
+	wl_display_flush(root->display);
 }
 
-long wayland_tile_events(wayland_core_t *core, wayland_tile_t *tile,
-	double* x, double* y)
+void tile_events(root_t *root, int t, uint32_t *e)
 {
-	long e = tile->buffer & wayland_flag_pointer_all;
+	tile_t *tile = &root->pool[t];
+	long v = tile->buffer & wayland_flag_pointer_all;
 
-	if (e == 0) return 0;
-
-	tile->buffer &= ~(e & ~wayland_flag_pointer_focus);
-
-	*x = wl_fixed_to_double(core->pointer_x);
-	*y = wl_fixed_to_double(core->pointer_y);
-	return e;
+	tile->buffer &= ~(v & ~wayland_flag_pointer_focus);
+	*e = v;
 }
-void wayland_tile_frame(wayland_core_t *core, wayland_tile_t *tile)
+void tile_frame(root_t *root, int t)
 {
+	tile_t *tile = &root->pool[t];
 	struct wl_surface *surface = (void*)(tile->surface >> 7);
 	tile->surface = ((long)surface << 7);
 
 	struct wl_buffer *buffer = (void*)(tile->buffer >> 7);
 	struct wl_callback *callback = wl_surface_frame(surface);
-	wl_callback_add_listener(callback, &core->listener_callback, tile);
+	wl_callback_add_listener(callback, &root->listener_callback, tile);
 
 	wl_surface_attach(surface, buffer, 0, 0);
 	wl_surface_damage(surface, 0, 0, INT32_MAX, INT32_MAX);
 	wl_surface_commit(surface);
 
-	wl_display_flush(core->display);
+	wl_display_flush(root->display);
 }
-void wayland_tile_destroy(wayland_core_t *core, wayland_tile_t *tile)
+void tile_destroy(root_t *root, int t)
 {
+	tile_t *tile = &root->pool[t];
 	struct wl_surface *surface = (void*)(tile->surface >> 7);
 	struct wl_buffer *buffer = (void*)(tile->buffer >> 7);
 
@@ -397,7 +400,7 @@ void wayland_tile_destroy(wayland_core_t *core, wayland_tile_t *tile)
 		wl_buffer_destroy(buffer);
 
 		char name[] = "/wl_shm-hyprsonic-X";
-		name[sizeof(name) - 2] = '0' + (tile - core->pool);
+		name[sizeof(name) - 2] = '0' + (tile - root->pool);
 		shm_unlink(name);
 
 		tile->buffer = (tile->buffer & 0x7F);
@@ -406,12 +409,14 @@ void wayland_tile_destroy(wayland_core_t *core, wayland_tile_t *tile)
 		wl_surface_commit(surface);
 	}
 
-	struct wl_callback *callback = wl_display_sync(core->display);
-	wl_callback_add_listener(callback, &core->listener_retire, tile);
+	struct wl_callback *callback = wl_display_sync(root->display);
+	wl_callback_add_listener(callback, &root->listener_retire, tile);
 }
-void *wayland_tile_configure(wayland_core_t *core, wayland_tile_t *tile,
+void *tile_configure(root_t *root, int t,
 	uint32_t *width, uint32_t *height, int exclusive)
 {
+	tile_t *tile = &root->pool[t];
+
 	struct wl_surface *surface = (void*)(tile->surface >> 7);
 	struct wl_buffer *buffer = (void*)(tile->buffer >> 7);
 
@@ -442,14 +447,14 @@ void *wayland_tile_configure(wayland_core_t *core, wayland_tile_t *tile,
 	*height = h;
 
 	char name[] = "/wl_shm-hyprsonic-X";
-	name[sizeof(name) - 2] = '0' + (tile - core->pool);
+	name[sizeof(name) - 2] = '0' + t;
 	shm_unlink(name);
 
 	const size_t size = (4 * w) * h;
 	const int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
 	ftruncate(fd, size);
 
-	struct wl_shm_pool *pool = wl_shm_create_pool(core->shm, fd, size);
+	struct wl_shm_pool *pool = wl_shm_create_pool(root->shm, fd, size);
 	buffer = wl_shm_pool_create_buffer(
 		pool, 0, w, h, 4 * w, WL_SHM_FORMAT_XRGB8888);
 	void *data = mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -457,15 +462,15 @@ void *wayland_tile_configure(wayland_core_t *core, wayland_tile_t *tile,
 
 	wl_shm_pool_destroy(pool);
 	wl_buffer_set_user_data(buffer, data);
-	wl_buffer_add_listener(buffer, &core->listener_buffer, tile);
+	wl_buffer_add_listener(buffer, &root->listener_buffer, tile);
 
 	tile->buffer = ((long)buffer << 7) | (tile->buffer & 0x7B);
 	return data;
 }
 
-long wayland_tile_state(wayland_tile_t *tile)
+long tile_state(root_t *root, int t)
 {
-	int flag = tile->surface & wayland_flag_surface_ready_config;
+	int flag = root->pool[t].surface & wayland_flag_surface_ready_config;
 
 	if (flag == wayland_flag_surface_ready_frame) return 0;
 	if (flag == wayland_flag_surface_ready_config) return 1;

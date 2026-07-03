@@ -1,5 +1,4 @@
 #include "dbus.h"
-#include "thread.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -7,7 +6,7 @@
 
 #include <stdio.h>
 
-static void handle_dbus_metadata_art(DBusMessageIter* entry, panel_t *panel)
+static void handle_metadata_art(DBusMessageIter* entry, core_t *core)
 {
 	if (dbus_message_iter_get_arg_type(entry) == DBUS_TYPE_VARIANT)
 	{
@@ -17,11 +16,14 @@ static void handle_dbus_metadata_art(DBusMessageIter* entry, panel_t *panel)
 		{
 			const char* url;
 			dbus_message_iter_get_basic(&variant, &url);
-			handle_thread(panel, url);
+			
+			if (core->player_url) free(core->player_url);
+			core->player_url = strdup(url);
+			core_set_change(core, ui_panel_player_cover_new);
 		}
 	}
 }
-static void handle_dbus_metadata_artist(DBusMessageIter* entry, panel_t *panel)
+static void handle_metadata_artist(DBusMessageIter* entry, core_t *core)
 {
 	if (dbus_message_iter_get_arg_type(entry) == DBUS_TYPE_VARIANT)
 	{
@@ -36,12 +38,14 @@ static void handle_dbus_metadata_artist(DBusMessageIter* entry, panel_t *panel)
 				dbus_message_iter_get_basic(&array, &artist);
 				dbus_message_iter_next(&array);
 
-				panel_set_artist(panel, artist);
+                if (core->player_artist) free(core->player_artist);
+                core->player_artist = strdup(artist);
+				core_set_change(core, ui_panel_player_text);
 			}
 		}
 	}
 }
-static void handle_dbus_metadata_title(DBusMessageIter* entry, panel_t *panel)
+static void handle_metadata_title(DBusMessageIter* entry, core_t *core)
 {
 	if (dbus_message_iter_get_arg_type(entry) == DBUS_TYPE_VARIANT)
 	{
@@ -52,11 +56,13 @@ static void handle_dbus_metadata_title(DBusMessageIter* entry, panel_t *panel)
 			const char* title;
 			dbus_message_iter_get_basic(&variant, &title);
 
-				panel_set_title(panel, title);
+            if (core->player_title) free(core->player_title);
+            core->player_title = strdup(title);
+			core_set_change(core, ui_panel_player_text);
 		}
 	}
 }
-static void handle_dbus_metadata_duration(DBusMessageIter* entry, panel_t *panel)
+static void handle_metadata_duration(DBusMessageIter* entry, core_t *core)
 {
 	if (dbus_message_iter_get_arg_type(entry) == DBUS_TYPE_VARIANT)
 	{
@@ -67,12 +73,14 @@ static void handle_dbus_metadata_duration(DBusMessageIter* entry, panel_t *panel
 			uint64_t duration = 0;
 			dbus_message_iter_get_basic(&variant, &duration);
 
-			panel_set_progress(panel, duration / 1000.0f);
+            core->player_target = duration / 1000.0f;
+            core->player_current = 0;
+            core_set_change(core, ui_panel_player_progress);
 		}
 	}
 }
 
-static void handle_dbus_metadata(DBusMessageIter* iter, panel_t *panel)
+static void handle_metadata(DBusMessageIter* iter, core_t *core)
 {
 	DBusMessageIter dict, entry, variant;
 	const char* key;
@@ -90,25 +98,25 @@ static void handle_dbus_metadata(DBusMessageIter* iter, panel_t *panel)
 
 		if (strcmp(key, "xesam:artist") == 0)
 		{
-			handle_dbus_metadata_artist(&entry, panel);
+			handle_metadata_artist(&entry, core);
 		} 
 		else if (strcmp(key, "xesam:title") == 0) 
 		{
-			handle_dbus_metadata_title(&entry, panel);
+			handle_metadata_title(&entry, core);
 		} 
 		if (strcmp(key, "mpris:length") == 0)
 		{
-			handle_dbus_metadata_duration(&entry, panel);
+			handle_metadata_duration(&entry, core);
 		}
 		else if (strcmp(key, "mpris:artUrl") == 0)
 		{
-			handle_dbus_metadata_art(&entry, panel);
+			handle_metadata_art(&entry, core);
 		}
 
 		dbus_message_iter_next(&dict);
 	}
 }
-static void handle_dbus_position(DBusMessageIter* iter, panel_t *panel)
+static void handle_position(DBusMessageIter* iter, core_t *core)
 {
 	uint64_t pos = 0;
 	if (dbus_message_iter_get_arg_type(iter) == DBUS_TYPE_VARIANT)
@@ -117,10 +125,10 @@ static void handle_dbus_position(DBusMessageIter* iter, panel_t *panel)
 		dbus_message_iter_recurse(iter, &variant);
 		dbus_message_iter_get_basic(&variant, &pos);
 
-		panel->player_current = pos / 1000.0f;
+		core->player_current = pos / 1000.0f;
 	}
 }
-static void handle_dbus_status(DBusMessageIter* iter, panel_t *panel)
+static void handle_status(DBusMessageIter* iter, core_t *core)
 {
 	const char* status;
 	if (dbus_message_iter_get_arg_type(iter) == DBUS_TYPE_VARIANT)
@@ -129,11 +137,18 @@ static void handle_dbus_status(DBusMessageIter* iter, panel_t *panel)
 		dbus_message_iter_recurse(iter, &variant);
 		dbus_message_iter_get_basic(&variant, &status);
 
-		panel_set_activ(panel, panel_button_player_m, !strcmp(status, "Playing"));
+		if (!strcmp(status, "Playing"))
+		{
+			button_set_activ(core, button_panel_player_m, 1);
+		}
+		else
+		{
+			button_set_activ(core, button_panel_player_m, 0);
+		}
 	}
 }
 
-static void handle_dbus_message(DBusMessage* msg, panel_t *panel)
+static void handle_message(DBusMessage* msg, core_t *core)
 {
 	DBusMessageIter args;
 	const char* interface_name;
@@ -158,22 +173,22 @@ static void handle_dbus_message(DBusMessage* msg, panel_t *panel)
 
 		if (strcmp(property_name, "Metadata") == 0)
 		{
-			handle_dbus_metadata(&dict_entry, panel);
+			handle_metadata(&dict_entry, core);
 		} 
 		else if (strcmp(property_name, "Position") == 0)
 		{
-			handle_dbus_position(&dict_entry, panel);
+			handle_position(&dict_entry, core);
 		}
 		else if (strcmp(property_name, "PlaybackStatus") == 0)
 		{
-			handle_dbus_status(&dict_entry, panel);
+			handle_status(&dict_entry, core);
 		}
 
 		dbus_message_iter_next(&dict);
 	}
 }
 
-static void create_dbus_metadata(DBusConnection *dbus_conn, panel_t *panel)
+static void create_metadata(DBusConnection *dbus_conn, core_t *core)
 {
 	DBusMessage* msg;
 	DBusMessage* reply;
@@ -197,11 +212,11 @@ static void create_dbus_metadata(DBusConnection *dbus_conn, panel_t *panel)
 	if (!reply) return dbus_error_free(&err);
 
 	dbus_message_iter_init(reply, &args);
-	handle_dbus_metadata(&args, panel);
+	handle_metadata(&args, core);
 	dbus_message_unref(reply);
 	dbus_message_unref(msg);
 }
-static void create_dbus_position(DBusConnection *dbus_conn, panel_t *panel)
+static void create_position(DBusConnection *dbus_conn, core_t *core)
 {
 	DBusMessage* msg;
 	DBusMessage* reply;
@@ -227,11 +242,11 @@ static void create_dbus_position(DBusConnection *dbus_conn, panel_t *panel)
 	if (!reply) return dbus_error_free(&err);
 
 	dbus_message_iter_init(reply, &args);
-	handle_dbus_position(&args, panel);
+	handle_position(&args, core);
 	dbus_message_unref(reply);
 	dbus_message_unref(msg);
 }
-static void create_dbus_status(DBusConnection *dbus_conn, panel_t *panel)
+static void create_status(DBusConnection *dbus_conn, core_t *core)
 {
 	DBusMessage* msg;
 	DBusMessage* reply;
@@ -255,55 +270,55 @@ static void create_dbus_status(DBusConnection *dbus_conn, panel_t *panel)
 	if (!reply) return dbus_error_free(&err);
 
 	dbus_message_iter_init(reply, &args);
-	handle_dbus_status(&args, panel);
+	handle_status(&args, core);
 	dbus_message_unref(reply);
 	dbus_message_unref(msg);
 }
 
-int create_dbus(panel_t *panel)
+int create_dbus(core_t *core)
 {
 	DBusError err;
 	dbus_error_init(&err);
 
-	panel->dbus_conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
-	if (!panel->dbus_conn)
+	core->dbus_conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
+	if (!core->dbus_conn)
 	{
 		dbus_error_free(&err);
 		exit(-1);
 	}
 
-	dbus_bus_add_match(panel->dbus_conn,
+	dbus_bus_add_match(core->dbus_conn,
 		"type='signal',"
 		"interface='org.freedesktop.DBus.Properties',"
 		"sender='org.mpris.MediaPlayer2.spotify'",
 		&err);
-	dbus_connection_flush(panel->dbus_conn);
+	dbus_connection_flush(core->dbus_conn);
 	
-	create_dbus_metadata(panel->dbus_conn, panel);
-	create_dbus_position(panel->dbus_conn, panel);
-	create_dbus_status(panel->dbus_conn, panel);
+	create_metadata(core->dbus_conn, core);
+	create_position(core->dbus_conn, core);
+	create_status(core->dbus_conn, core);
 
 	int fd;
-	dbus_connection_get_unix_fd(panel->dbus_conn, &fd);
+	dbus_connection_get_unix_fd(core->dbus_conn, &fd);
 	return fd;
 }
-void handle_dbus(panel_t *panel)
+void handle_dbus(core_t *core)
 {
-	dbus_connection_read_write_dispatch(panel->dbus_conn, 0);
+	dbus_connection_read_write_dispatch(core->dbus_conn, 0);
 
 	DBusMessage* msg;
-	while ((msg = dbus_connection_pop_message(panel->dbus_conn)))
+	while ((msg = dbus_connection_pop_message(core->dbus_conn)))
 	{
 		if (dbus_message_is_signal(msg, 
 			"org.freedesktop.DBus.Properties", "PropertiesChanged"))
 		{
-			handle_dbus_message(msg, panel);
+			handle_message(msg, core);
 		}
 		dbus_message_unref(msg);
 	}
 }
 
-void dbus_send(panel_t *panel, const char* method)
+void dbus_send(core_t *core, const char* method)
 {
 	DBusMessage* msg;
 	DBusMessage* reply;
@@ -311,21 +326,21 @@ void dbus_send(panel_t *panel, const char* method)
 	dbus_error_init(&err);
 
 	msg = dbus_message_new_method_call(
-		"org.mpris.MediaPlayer2.spotify",	   // Destination service (Spotify)
-		"/org/mpris/MediaPlayer2",			  // Object path
-		"org.mpris.MediaPlayer2.Player",		// Interface
-		method								  // Method name (Play, Pause, Next, Previous)
+		"org.mpris.MediaPlayer2.spotify",
+		"/org/mpris/MediaPlayer2",
+		"org.mpris.MediaPlayer2.Player",
+		method
 	);
 
 	if (!msg) return;
 
-	reply = dbus_connection_send_with_reply_and_block(panel->dbus_conn, msg, 1000, &err);
+	reply = dbus_connection_send_with_reply_and_block(
+        core->dbus_conn, msg, 1000, &err);
 	dbus_message_unref(msg);
 
 	if (!reply) return dbus_error_free(&err);
 
 	dbus_message_unref(reply);
 
-
-	create_dbus_position(panel->dbus_conn, panel);
+	create_position(core->dbus_conn, core);
 }

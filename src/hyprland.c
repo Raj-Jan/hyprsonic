@@ -1,7 +1,9 @@
 #include "hyprland.h"
 
+#include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
+
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -36,102 +38,100 @@ static long hyprland_match_app(const char* name)
 }
 
 static void hyprland_open(
-	hyprland_t *hyprland, panel_t *panel, uint64_t addr, uint32_t index, const char* name)
+	core_t *core, uint64_t addr, uint32_t index, const char* name)
 {
-	const uint32_t i = hyprland->window_count;
+	const uint32_t i = core->hyprland_count;
 
-	if (i >= hyprland->window_limit) return;
+	if (i >= core->hyprland_limit) return;
 
 	const uint32_t n = hyprland_match_app(name);
 	if (n < 8)
 	{
-		if (!hyprland->application_count[n]++)
+		if (!core->hyprland_apps_count[n]++)
 		{
-			panel_set_activ(panel, panel_button_apps + n, 1);
+			button_set_activ(core, button_panel_apps + n, 1);
 		}
 	}
-	if (!hyprland->workspace_count[index]++)
+	if (!core->hyprland_open_count[index]++)
 	{
-		panel_set_activ(panel, panel_button_ws + index, 1);
+		button_set_activ(core, button_panel_ws + index, 1);
 	}
 
-	hyprland->window_count = i + 1;
+	core->hyprland_count = i + 1;
 
-	hyprland->window_pool[i].addr = addr;
-	hyprland->window_pool[i].application = n;
-	hyprland->window_pool[i].workspace = index;
+	core->hyprland_list[i].addr = addr;
+	core->hyprland_list[i].application = n;
+	core->hyprland_list[i].workspace = index;
 }
 static void hyprland_close(
-	hyprland_t *hyprland, panel_t *panel, uint64_t addr)
+	core_t *core, uint64_t addr)
 {
-	for (uint32_t i = 0; i < hyprland->window_count; i++)
+	for (uint32_t i = 0; i < core->hyprland_count; i++)
 	{
-		if (hyprland->window_pool[i].addr == addr)
+		if (core->hyprland_list[i].addr == addr)
 		{
-			uint8_t index = hyprland->window_pool[i].workspace;
-			uint8_t n = hyprland->window_pool[i].application;
+			uint8_t index = core->hyprland_list[i].workspace;
+			uint8_t n = core->hyprland_list[i].application;
 
 			if (n < 8)
 			{
-				if (!--hyprland->application_count[n])
+				if (!--core->hyprland_apps_count[n])
 				{
-					panel_set_activ(panel, panel_button_apps + n, 0);
+					button_set_activ(core, button_panel_apps + n, 0);
 				}
 			}
-			if (!--hyprland->workspace_count[index])
+			if (!--core->hyprland_open_count[index])
 			{
-				panel_set_activ(panel, panel_button_ws + index, 0);
+				button_set_activ(core, button_panel_ws + index, 0);
 			}
 
-			uint32_t j = --hyprland->window_count;
-			hyprland->window_pool[i] = hyprland->window_pool[j];
+			uint32_t j = --core->hyprland_count;
+			core->hyprland_list[i] = core->hyprland_list[j];
 			return;
 		}
 	}
 }
 static void hyprland_move(
-	hyprland_t *hyprland, panel_t *panel, uint64_t addr, uint32_t index_new)
+	core_t *core, uint64_t addr, uint32_t index_new)
 {
-	for (uint32_t i = 0; i < hyprland->window_count; i++)
+	for (uint32_t i = 0; i < core->hyprland_count; i++)
 	{
-		if (hyprland->window_pool[i].addr == addr)
+		if (core->hyprland_list[i].addr == addr)
 		{
-			const long index_old = hyprland->window_pool[i].workspace;
+			const long index_old = core->hyprland_list[i].workspace;
 
-			if (!--hyprland->workspace_count[index_old])
+			if (!--core->hyprland_open_count[index_old])
 			{
-				panel_set_activ(panel, panel_button_ws + index_old, 0);
+				button_set_activ(core, button_panel_ws + index_old, 0);
 			}
 
-			hyprland->window_pool[i].workspace = index_new;
+			core->hyprland_list[i].workspace = index_new;
 
-			if (!hyprland->workspace_count[index_new]++)
+			if (!core->hyprland_open_count[index_new]++)
 			{
-				panel_set_activ(panel, panel_button_ws + index_new, 1);
+				button_set_activ(core, button_panel_ws + index_new, 1);
 			}
 		}
 	}
 }
 
-static void hyprland_activeworkspace(
-	hyprland_t *hyprland, panel_t *panel, char* buf, uint64_t buf_len)
+static void hyprland_activeworkspace(core_t *core, char* buf, uint64_t len)
 {
-	int sock = socket(AF_UNIX, SOCK_STREAM, 0);
-	hyprland_connect(sock, "/.socket.sock");
+    int sock = socket(AF_UNIX, SOCK_STREAM, 0);
+    hyprland_connect(sock, "/.socket.sock");
 
-	write(sock, "activeworkspace", 15);
-	
-	char* str = buf;
-	read(sock, buf, buf_len);
-	close(sock);
+    write(sock, "activeworkspace", 15);
+    
+    char* str = buf;
+    read(sock, buf, len);
+    close(sock);
 
-	long i = strtoll(str + 13, 0, 10) - 1;
+    long i = strtoll(str + 13, 0, 10) - 1;
 
-	panel->workspace_dst = i;
-	panel->workspace_pos = i;
+    core->workspace_dst = i;
+    core->workspace_pos = i;
 }
-static void hyprland_clients(
-	hyprland_t *hyprland, panel_t *panel, char* buf, uint64_t buf_len)
+static void hyprland_clients(core_t *core, char* buf, uint64_t len)
 {
 	int sock = socket(AF_UNIX, SOCK_STREAM, 0);
 	hyprland_connect(sock, "/.socket.sock");
@@ -139,13 +139,10 @@ static void hyprland_clients(
 	write(sock, "clients", 7);
 
 	const char* str = buf;
-	const char* end = buf + read(sock, buf, buf_len);
+	const char* end = buf + read(sock, buf, len);
 	close(sock);
 
-	if (!strncmp(str, "no open windows", 15))
-	{
-		return;
-	}
+	if (!strncmp(str, "no open windows", 15)) return;
 
 	while (str < end)
 	{
@@ -170,45 +167,39 @@ static void hyprland_clients(
 			}
 		}
 
-		hyprland_open(hyprland, panel, addr, index, name);
+		hyprland_open(core, addr, index, name);
 	}
 }
 
-int create_hyprland(hyprland_t **dest, panel_t *panel)
+int create_hyprland(core_t *core)
 {
-	const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-	const int size = 64 << 10; // 64 KB -> 4091 windows
-	const int prot = PROT_READ | PROT_WRITE;
-	const int flag = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
-	hyprland_t *hyprland = mmap(0, size, prot, flag, -1, 0);
+    const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
 
-	*dest = hyprland;
-	
-	const int limit = (size - sizeof(*hyprland)) / sizeof(*hyprland->window_pool);
-
-	hyprland->window_count = 0;
-	hyprland->window_limit = limit;
-
-	for (int i = 0; i < 10; i++)
-	{
-		hyprland->workspace_count[i] = 0;
-	}
-
-	char* buf = malloc(size);
+    core->hyprland_list = calloc(128, sizeof(*core->hyprland_list));
+    core->hyprland_limit = 128;
 
 	hyprland_connect(fd, "/.socket2.sock");
-	hyprland_activeworkspace(hyprland, panel, buf, size);
-	hyprland_clients(hyprland, panel, buf, size);
 
-	free(buf);
+	const int size = 1ul << 30; // 1 GB
+	const int prot = PROT_READ | PROT_WRITE;
+	const int flag = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+	char* buf = mmap(0, size, prot, flag, -1, 0);
+
+	hyprland_activeworkspace(core, buf, size);
+	hyprland_clients(core, buf, size);
+
+	munmap(buf, size);
 	return fd;
 }
-void handle_hyprland(hyprland_t *hyprland, panel_t *panel, int fd)
+void handle_hyprland(core_t *core, int fd)
 {
-	char buffer[4096];
+	const int size = 1ul << 30; // 1 GB
+	const int prot = PROT_READ | PROT_WRITE;
+	const int flag = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+	char* buf = mmap(0, size, prot, flag, -1, 0);
 
-	char* ptr = buffer;
-	char* end = buffer + read(fd, buffer, sizeof(buffer));
+	char* ptr = buf;
+	char* end = buf + read(fd, buf, size);
 
 	while (ptr < end)
 	{
@@ -217,7 +208,7 @@ void handle_hyprland(hyprland_t *hyprland, panel_t *panel, int fd)
 			while (*ptr++ != ',');
 			const long index = strtoll(ptr, &ptr, 10) - 1;
 
-			panel->workspace_dst = index;
+			core->workspace_dst = index;
 			continue;
 		}
 		if (!strncmp(ptr, "openwindow>>", 12))
@@ -229,7 +220,7 @@ void handle_hyprland(hyprland_t *hyprland, panel_t *panel, int fd)
 			while (*ptr++ != ',');
 			const char* app = ptr;
 
-			hyprland_open(hyprland, panel, addr, index, app);
+			hyprland_open(core, addr, index, app);
 			continue;
 		}
 		if (!strncmp(ptr, "closewindow>>", 13))
@@ -237,7 +228,7 @@ void handle_hyprland(hyprland_t *hyprland, panel_t *panel, int fd)
 			while (*ptr++ != '>');
 			const long addr = strtoll(ptr + 1, &ptr, 16);
 
-			hyprland_close(hyprland, panel, addr);
+			hyprland_close(core, addr);
 			continue;
 		}
 		if (!strncmp(ptr, "movewindowv2>>", 14))
@@ -248,14 +239,16 @@ void handle_hyprland(hyprland_t *hyprland, panel_t *panel, int fd)
 			while (*ptr++ != ',');
 			const long index = strtoll(ptr, &ptr, 10) - 1;
 
-			hyprland_move(hyprland, panel, addr, index);
+			hyprland_move(core, addr, index);
 		}
 
 		while (ptr < end && *ptr++ != '\n');
 	}
+
+	munmap(buf, size);
 }
 
-void hyprland_move_to(uint32_t index)
+void hyprland_move_to(core_t *core, uint32_t index)
 {
 	char msg[] = "dispatch hl.dsp.focus({ workspace =  XX })";
 

@@ -1,7 +1,7 @@
 #pragma once
-#include "panel.h"
+#include "main.h"
 
-int create_dbus(panel_t *panel);
-void handle_dbus(panel_t *panel);
+int create_dbus(core_t *core);
+void handle_dbus(core_t *core);
 
-void dbus_send(panel_t *panel, const char* method);
+void dbus_send(core_t *core, const char* method);
