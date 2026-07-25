@@ -1,3 +1,4 @@
+#include "core.h"
 #include "hyprland.h"
 
 #include <string.h>
@@ -49,12 +50,12 @@ static void hyprland_open(
 	{
 		if (!core->hyprland_apps_count[n]++)
 		{
-			button_set_activ(core, button_panel_apps + n, 1);
+			core_set_activ(core, button_apps + n, 1);
 		}
 	}
 	if (!core->hyprland_open_count[index]++)
 	{
-		button_set_activ(core, button_panel_ws + index, 1);
+		core_set_activ(core, button_ws + index, 1);
 	}
 
 	core->hyprland_count = i + 1;
@@ -77,12 +78,12 @@ static void hyprland_close(
 			{
 				if (!--core->hyprland_apps_count[n])
 				{
-					button_set_activ(core, button_panel_apps + n, 0);
+					core_set_activ(core, button_apps + n, 0);
 				}
 			}
 			if (!--core->hyprland_open_count[index])
 			{
-				button_set_activ(core, button_panel_ws + index, 0);
+				core_set_activ(core, button_ws + index, 0);
 			}
 
 			uint32_t j = --core->hyprland_count;
@@ -102,14 +103,14 @@ static void hyprland_move(
 
 			if (!--core->hyprland_open_count[index_old])
 			{
-				button_set_activ(core, button_panel_ws + index_old, 0);
+				core_set_activ(core, button_ws + index_old, 0);
 			}
 
 			core->hyprland_list[i].workspace = index_new;
 
 			if (!core->hyprland_open_count[index_new]++)
 			{
-				button_set_activ(core, button_panel_ws + index_new, 1);
+				core_set_activ(core, button_ws + index_new, 1);
 			}
 		}
 	}
@@ -127,9 +128,11 @@ static void hyprland_activeworkspace(core_t *core, char* buf, uint64_t len)
     close(sock);
 
     long i = strtoll(str + 13, 0, 10) - 1;
-
-    core->workspace_dst = i;
-    core->workspace_pos = i;
+	if (i >= 0 && i <= 9)
+	{
+		core->workspace_dst = i;
+		core->workspace_pos = 4.5;
+	}
 }
 static void hyprland_clients(core_t *core, char* buf, uint64_t len)
 {
@@ -207,8 +210,10 @@ void handle_hyprland(core_t *core, int fd)
 		{
 			while (*ptr++ != ',');
 			const long index = strtoll(ptr, &ptr, 10) - 1;
-
-			core->workspace_dst = index;
+			if (index >= 0 && index <= 9)
+			{
+				core->workspace_dst = index;
+			}
 			continue;
 		}
 		if (!strncmp(ptr, "openwindow>>", 12))
@@ -247,8 +252,7 @@ void handle_hyprland(core_t *core, int fd)
 
 	munmap(buf, size);
 }
-
-void hyprland_move_to(core_t *core, uint32_t index)
+void hyprland_move_to(core_t *core, int index)
 {
 	char msg[] = "dispatch hl.dsp.focus({ workspace =  XX })";
 

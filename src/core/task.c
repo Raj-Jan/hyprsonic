@@ -1,4 +1,6 @@
-#include "thread.h"
+#include "core.h"
+#include "draw.h"
+#include "task.h"
 #include "stb/stb_image.h"
 
 #include <pthread.h>
@@ -11,11 +13,6 @@ typedef struct {
 	void* data;
 	uint64_t size;
 } memory_t;
-
-typedef struct {
-	panel_t *panel;
-	char *url;
-} message_t;
 
 static size_t write_callback(char* contents, size_t size, size_t nmemb, void* userp)
 {
@@ -34,13 +31,12 @@ static size_t write_callback(char* contents, size_t size, size_t nmemb, void* us
 
 static void* thread_func(void* arg)
 {
-	int fd = ((core_t *)arg)->thread_read;
+    core_t *core = arg;
+	int fd = core->task_read;
 
-	message_t msg;
-	while (read(fd, &msg, sizeof(msg)) > 0)
+	char *url;
+	while (read(fd, &url, sizeof(url)) > 0)
 	{
-		char* url = msg.url;
-		panel_t *panel = msg.panel;
 		memory_t mem = {};
 		mem.data = 0;
 		mem.size = 0;
@@ -78,7 +74,7 @@ static void* thread_func(void* arg)
 		}
 
 		const char* name = strrchr(url, '/') + 1;
-		panel_conv_cover(panel, name, image, width, height);
+		core_draw_conv_song(core, name, image, width, height);
 		stbi_image_free(image);
 
 		free(url);
@@ -86,12 +82,12 @@ static void* thread_func(void* arg)
 	return 0;
 }
 
-void create_thread(core_t *core)
+void task_create(core_t *core)
 {
 	int fd[2];
 	pipe(fd);
-	core->thread_read = fd[0];
-	core->thread_write = fd[1];
+	core->task_read = fd[0];
+	core->task_write = fd[1];
 
 	curl_global_init(CURL_GLOBAL_ALL);
 
@@ -99,19 +95,20 @@ void create_thread(core_t *core)
 	pthread_create(&thread, 0, thread_func, core);
 	pthread_detach(thread);
 }
-void handle_thread(core_t *core, panel_t *panel, char* url)
+int task_request(core_t *core, const char* url)
 {
 	const char* name = strrchr(url, '/') + 1;
 
 	struct stat sb;
 	if (stat(name, &sb) < 0)
 	{
-		message_t msg = { .panel = panel, .url = url };
-		write(core->thread_write, &msg, sizeof(msg));
+        char *msg = strdup(url);
+		write(core->task_write, &msg, sizeof(msg));
+        return 0;
 	}
 	else
 	{
-		panel_load_cover(panel, name);
-		free(url);
+		core_draw_load_song(core, name);
+        return 1;
 	}
 }
