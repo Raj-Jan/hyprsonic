@@ -601,7 +601,7 @@ static void draw_create_surf(core_t *core, uint32_t w, uint32_t h, void* data)
 	cairo_t *cr = cairo_create(core->draw.surf);
 
 	cairo_rectangle(cr, 0.0, 0.0, w, h);
-	cairo_grad(cr, h, 0.9, 0.7);
+	cairo_grad(cr, h, 1.0, 1.0);
 
 	cairo_set_source_rgb(cr, rgb_create(0x6C7086));
 	cairo_translate(cr, x_systemX, 0.0);
@@ -764,7 +764,7 @@ void core_draw_render(core_t *core)
 	clear_system(core, cr);
 	clear_time(core, cr);
 	clear_date(core, cr);
-	cairo_grad(cr, 40.0, 0.9, 0.7);
+	cairo_grad(cr, 40.0, 1.0, 1.0);
 
 	PangoLayout *font_layout = pango_cairo_create_layout(cr);
 

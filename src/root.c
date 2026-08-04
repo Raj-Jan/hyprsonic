@@ -326,7 +326,7 @@ static void menu_create(root_t *root)
 {
     struct wl_surface *surface = wl_compositor_create_surface(root->compositor);
     struct zwlr_layer_surface_v1 *layer = zwlr_layer_shell_v1_get_layer_surface(
-        root->shell, surface, 0, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "hypsonic");
+        root->shell, surface, 0, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "hypsonic-menu");
     
     root->surface = surface;
     root->buffer = 0;

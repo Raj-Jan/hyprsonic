@@ -1,13 +1,12 @@
 #include "draw.h"
 #include "root.h"
 #include "menu.h"
+#include "common/time.h"
 
 #include <stdio.h>
 
 #include <fcntl.h>
 #include <unistd.h>
-#include <sys/mman.h>
-#include <sys/timerfd.h>
 
 #define frames_per_second 60
 #define frames_per_minute (60 * frames_per_second)
@@ -33,18 +32,6 @@ double menu_get_press(menu_t *menu, int i)
 double menu_get_hover(menu_t *menu, int i)
 {
 	return menu->ratio_hover[i] / 255.0;
-}
-
-static int time_create()
-{
-    const int fd = timerfd_create(CLOCK_REALTIME, 0);
-    struct itimerspec time = { .it_value = { .tv_nsec = 1 } };
-    timerfd_settime(fd, 0, &time, 0);
-    return fd;
-}
-static int time_passed(uint32_t now, uint32_t old, uint64_t cnt)
-{
-    return (now / cnt) != (old / cnt);
 }
 
 static void animate_button(menu_t *menu)

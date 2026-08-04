@@ -4,6 +4,7 @@
 #include "hyprland.h"
 #include "task.h"
 #include "root.h"
+#include "common/time.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +13,6 @@
 #include <unistd.h>
 #include <poll.h>
 #include <sys/mman.h>
-#include <sys/timerfd.h>
 #include <sys/statvfs.h>
 
 #define frames_per_second 60
@@ -82,18 +82,6 @@ static void launch_application(const char *path, const char* argv[])
 
     execv(path, (char *const*)argv);
     exit(EXIT_FAILURE);
-}
-
-static int time_create()
-{
-    const int fd = timerfd_create(CLOCK_REALTIME, 0);
-    struct itimerspec time = { .it_value = { .tv_nsec = 1 } };
-    timerfd_settime(fd, 0, &time, 0);
-    return fd;
-}
-static int time_passed(uint32_t now, uint32_t old, uint64_t cnt)
-{
-    return (now / cnt) != (old / cnt);
 }
 
 static void sample_slow1(core_t *core)

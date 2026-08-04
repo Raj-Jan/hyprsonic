@@ -42,6 +42,10 @@ typedef struct menu_s {
 	uint8_t ratio_press[button_count];
 	uint8_t ratio_hover[button_count];
 
+/* =================== show list    =================== */
+
+	char* show_titles;
+
 /* =================== cairo   XXB =================== */
 
 	struct {
