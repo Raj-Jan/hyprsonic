@@ -26,7 +26,7 @@ static void hyprland_connect(int fd, const char* path)
 }
 static long hyprland_match_app(const char* name)
 {
-	if (!strncmp(name, "code", 4)) return 0;
+	if (!strncmp(name, "com.microsoft.VSCode", 20)) return 0;
 	if (!strncmp(name, "firefox", 7)) return 1;
 	if (!strncmp(name, "vesktop", 7)) return 2;
 	if (!strncmp(name, "steam", 5)) return 3;
@@ -254,14 +254,14 @@ void handle_hyprland(core_t *core, int fd)
 }
 void hyprland_move_to(core_t *core, int index)
 {
-	char msg[] = "dispatch hl.dsp.focus({ workspace =  XX })";
+	char msg[] = "dispatch hl.dsp.focus({ workspace = XX })";
 
-	msg[37] = '0' + ((index + 1) / 10);
-	msg[38] = '0' + ((index + 1) % 10);
+	msg[36] = '0' + ((index + 1) / 10);
+	msg[37] = '0' + ((index + 1) % 10);
 
 	int sock = socket(AF_UNIX, SOCK_STREAM, 0);
 	hyprland_connect(sock, "/.socket.sock");
-	write(sock, msg, sizeof(msg));
+	write(sock, msg, sizeof(msg) - 1);
 
 	char resp[4];
 

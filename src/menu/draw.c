@@ -5,7 +5,7 @@
 #define x_calendar 60.0
 #define y_calendar 60.0
 
-#define w_calendar (1500.0 - 80.0)
+#define w_calendar (1400.0 - 80.0)
 #define h_calendar (1400.0 - 120.0)
 
 #define num_month_cols 3
@@ -27,6 +27,14 @@
 #define y_list (y_calendar + 50.0)
 
 #define w_list (2560.0 - x_list - 40.0)
+
+#define m_button 60.0
+
+#define w_button 120.0
+#define h_button 120.0
+
+#define x_button (2560.0 - w_button * 5 - m_button * 4 - 120.0)
+#define y_button (1400.0 - h_button - 80.0)
 
 static double draw_list_title(double x, double y, double w,
 	cairo_t *cr, PangoFontDescription *font_desc, PangoLayout *font_layout,
@@ -86,35 +94,10 @@ static void draw_list_day(double x, double y,
 	cairo_new_path(cr);
 }
 
-static void draw_button(double x, double y,
-	cairo_t *cr, PangoFontDescription *font_desc, PangoLayout *font_layout,
-	const char *path, uint32_t color, cairo_pattern_t *pattern)
-{
-	cairo_translate(cr, x, y);
-
-	double p = 1.5707963267948966;
-	double r = 60.0;
-	cairo_arc(cr, r, r, r, 0 * p, 4 * p);
-	cairo_set_source(cr, pattern);
-	cairo_fill_preserve(cr);
-
-	cairo_set_source_rgb(cr, rgb_create(0x7F849C));
-	cairo_set_line_width(cr, 2.0);
-	cairo_stroke(cr);
-
-	cairo_path(cr, path);
-
-	cairo_set_source_rgb(cr, rgb_create(0x11111B));
-	cairo_fill_preserve(cr);
-
-	cairo_set_source_rgba(cr, rgb_create(color), 0.6);
-	cairo_stroke(cr);
-
-	cairo_identity_matrix(cr);
-}
-
 static void draw_calendar(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 {
+	if (!menu_get_dirty(menu, ui_calendar)) return;
+
 	const char *month_name[] = {
 		"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
 		"JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
@@ -189,7 +172,6 @@ static void draw_calendar(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 		pango_font_description_set_weight(font_desc, PANGO_WEIGHT_NORMAL);
 		pango_layout_set_font_description(font_layout, font_desc);
 
-
 		for (int day = 0; day < 7; day++)
 		{
 			uint32_t color = (day < 6) ? season_color : 0xEBA0AC;
@@ -242,7 +224,6 @@ static void draw_calendar(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 			int active = (i >= beg && i < end);
 			uint32_t color = active
 				? (((i % 7) == 6) ? 0xEBA0AC : 0xCDD6F4) : 0x6C7086;
-			cairo_set_source_rgb(cr, rgb_create(color));
 
 			if (active && i % 7 == 0) week_index++;
 
@@ -264,6 +245,39 @@ static void draw_calendar(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 				buf[2] = '\0';
 			}
 
+			if (active &&
+				day == (menu->date_day - 0) &&
+				month == (menu->date_month - 1))
+			{
+				cairo_set_source_rgb(cr, rgb_create(season_color));
+
+				double p = 1.5707963267948966;
+				double px = w_day * (1.5 + (i % 7));
+				double py = h_day * (3.5 + (i / 7));
+				double r = h_day * 0.5;
+				cairo_arc(cr, x + px, y + py, r, 0 * p, 4 * p);
+				cairo_fill(cr);
+
+				cairo_set_source_rgb(cr, rgb_create(0x11111B));
+
+				cairo_arc(cr, x + px, y + py, r - 3.0, 0 * p, 4 * p);
+				cairo_set_line_width(cr, 2.0);
+				cairo_stroke(cr);
+
+				pango_layout_set_text(font_layout, buf, -1);
+				pango_layout_get_size(font_layout, &_w, &_h);
+				dx = -(0.5 * _w) / PANGO_SCALE + w_day * (1.5 + (i % 7));
+				dy = -(0.5 * _h) / PANGO_SCALE + h_day * (3.5 + (i / 7));
+
+				cairo_move_to(cr, x + dx, y + dy);
+				pango_cairo_show_layout(cr, font_layout);
+				cairo_new_path(cr);
+			}
+			else
+			{
+				cairo_set_source_rgb(cr, rgb_create(color));
+			}
+
 			pango_layout_set_text(font_layout, buf, -1);
 			pango_layout_get_size(font_layout, &_w, &_h);
 			dx = -(0.5 * _w) / PANGO_SCALE + w_day * (1.5 + (i % 7));
@@ -280,6 +294,8 @@ static void draw_calendar(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 }
 static void draw_list(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 {
+	if (!menu_get_dirty(menu, ui_list)) return;
+
 	PangoFontDescription *font_desc = menu->draw.font;
 
 	cairo_set_source_rgb(cr, rgb_create(0x94E2D5));
@@ -299,39 +315,39 @@ static void draw_list(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 
 
 	const char *titles[] = {
-		/* Monday*/
-		"Koko wa Ore ni Makasete Saki ni Ike to Itte kara 10-nen ga Tattara Densetsu ni Natteita.",
+		/* monday */
+
+		/* tuesday */
 
 		/* wednesday */
-		"Re:Zero kara Hajimeru Isekai Seikatsu 4th Season",
-		"Youjo Senki II",
 
 		/* thursday */
-		"Mebius Dust",
-		"Rakudai Kenja no Gakuin Musou: Nidome no Tensei, S-Rank Cheat Majutsushi Boukenroku",
 
 		/* friday */
-		"Tensei shitara Slime Datta Ken 4th Season",
 
 		/* saturday */
-		"Hell Mode: Yarikomizuki no Gamer wa Hai Settei no Isekai de Musou suru 2nd Season",
-		"Mairimashita! Iruma-kun 4th Season",
-		"Yomi no Tsugai",
+		"Black Clover 2nd Season",
+		"Tokyo Revengers: Santen Sensou-hen",
+
+		/* sunday */
+		"Kashita Maryoku wa \"Revo Barai\" de Kyousei Choushuu"
 	};
 
-	uint32_t num_titles[] = { 0, 1, 0, 2, 2, 1, 3 };
+	uint32_t num_titles[] = { 0, 0, 0, 0, 0, 1, 2 };
 
-	const char *days[] = { "SUN", "MON", "TUE", "WED", "THR", "FRI", "SAT" };
+	const char *days[] = { "MON", "TUE", "WED", "THR", "FRI", "SAT", "SUN" };
 
 	double Y;
 	
 	int k = 0;
-	for (int s = 0; s < 7; s++)
+	for (int i = 0; i < 7; i++)
 	{
-		int i = (menu->date_weekday + s + 6) % 7;
 		if (num_titles[i] == 0) continue;
 
-		if (s == 1)
+		int today = (menu->date_weekday - 1) % 7;
+		int tomorrow = (menu->date_weekday - 0) % 7;
+		int yesterday = (menu->date_weekday - 2) % 7;
+		if (i == today)
 		{
 			cairo_set_source_rgb(cr, rgb_create(0xcdd6f4));
 		}
@@ -358,15 +374,15 @@ static void draw_list(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 		pango_font_description_set_weight(font_desc, PANGO_WEIGHT_LIGHT);
 		pango_layout_set_font_description(font_layout, font_desc);
 
-		if (s == 1)
+		if (i == yesterday)
 		{
 			cairo_set_source_rgba(cr, rgb_create(0x94E2D5), 1.0);
 		}
-		else if (s == 0)
+		else if (i == today)
 		{
 			cairo_set_source_rgba(cr, rgb_create(0xa6e3a1), 0.8);
 		}
-		else if (s == 2)
+		else if (i == tomorrow)
 		{
 			cairo_set_source_rgba(cr, rgb_create(0x89dceb), 0.8);
 		}
@@ -393,22 +409,53 @@ static void draw_buttons(menu_t *menu, cairo_t *cr, PangoLayout *font_layout)
 		"M55.2611 56.7063H31.4276C30.6392 56.7063 30 56.0667 30 55.2777V31.4286C30 30.6396 30.6392 30 31.4276 30H37.1381C37.9266 30 38.5658 30.6396 38.5658 31.4286V40.7276C44.0113 34.6761 51.9212 30.8893 60.7148 30.9532C77.0024 31.0715 90.0345 44.2417 89.9999 60.5404C89.9653 76.8164 76.7691 90 60.4957 90C52.8711 90 45.9225 87.1056 40.6862 82.3554C40.0795 81.8051 40.0516 80.8608 40.6306 80.2815L44.6716 76.2379C45.2039 75.7052 46.059 75.6763 46.6228 76.1754C50.3152 79.4448 55.1715 81.4286 60.4957 81.4286C72.0676 81.4286 81.4343 72.0576 81.4343 60.4762C81.4343 48.8968 72.0695 39.5238 60.4957 39.5238C53.5365 39.5238 47.3758 42.9138 43.5695 48.1349H55.2611C56.0495 48.1349 56.6887 48.7745 56.6887 49.5635V55.2777C56.6887 56.0667 56.0495 56.7063 55.2611 56.7063Z",
 		"M63.75 32.7059C63.75 30.6561 62.0742 29 60 29C57.9258 29 56.25 30.6561 56.25 32.7059V62.3529C56.25 64.4028 57.9258 66.0588 60 66.0588C62.0742 66.0588 63.75 64.4028 63.75 62.3529V32.7059ZM47.1445 44.1015C48.8438 42.9318 49.2539 40.6156 48.0703 38.9364C46.8867 37.2572 44.543 36.8518 42.8438 38.0215C35.0859 43.3719 30 52.2776 30 62.3529C30 78.7283 43.4297 92 60 92C76.5703 92 90 78.7283 90 62.3529C90 52.2776 84.9141 43.3719 77.1445 38.0215C75.4453 36.8518 73.1133 37.2572 71.918 38.9364C70.7227 40.6156 71.1445 42.9202 72.8438 44.1015C78.6797 48.1316 82.4883 54.8022 82.4883 62.3529C82.4883 74.6287 72.4102 84.5882 59.9883 84.5882C47.5664 84.5882 37.5 74.6287 37.5 62.3529C37.5 54.8022 41.3086 48.12 47.1445 44.1015Z",
 	};
+	uint32_t color[] = {
+		0xCBA6F7, 0xF9E2AF, 0x74C7EC, 0xA6E3A1, 0xF38BA8
+	};
 
 	cairo_pattern_t *pattern = cairo_pattern_create_radial(
 		60.0, 60.0, 30.0, 60.0, 60.0, 60.0);
 	cairo_pattern_add_color_stop_rgba(pattern, 0.0, rgb_create(0x000000), 0.0);
 	cairo_pattern_add_color_stop_rgba(pattern, 1.0, rgb_create(0x11111B), 0.7);
 
-	double s = 180.0;
-	double x = 2560 - s * 4 - 120.0 - 120.0;
-	double y = 1400.0 - 120.0 - 80.0;
+	double x = x_button;
+	double y = y_button;
 
-	draw_button(x + 0 * s, y, cr, font_desc, font_layout, path[0], 0xCBA6F7, pattern);
-	draw_button(x + 1 * s, y, cr, font_desc, font_layout, path[1], 0xF9E2AF, pattern);
-	draw_button(x + 2 * s, y, cr, font_desc, font_layout, path[2], 0x74C7EC, pattern);
-	draw_button(x + 3 * s, y, cr, font_desc, font_layout, path[3], 0xA6E3A1, pattern);
-	draw_button(x + 4 * s, y, cr, font_desc, font_layout, path[4], 0xF38BA8, pattern);
-	
+	cairo_translate(cr, x, y);
+
+	for (int i = 0; i < 5; i++)
+	{
+		if (menu_get_dirty(menu, i))
+		{
+			double p = 1.5707963267948966;
+			double r = 60.0;
+			cairo_arc(cr, r, r, r, 0 * p, 4 * p);
+			cairo_set_source(cr, pattern);
+			cairo_fill_preserve(cr);
+
+			double a = menu_get_hover(menu, i);
+			a = 0.1 * (1.0 - a) + 1.0 * a;
+
+			printf("darawing button %d with a=%f\n", i, a);
+
+			cairo_set_source_rgba(cr, rgb_create(0xa6adc8), a);
+			cairo_set_line_width(cr, 2.0);
+			cairo_stroke(cr);
+
+			cairo_path(cr, path[i]);
+
+			cairo_set_source_rgba(cr, rgb_create(0x11111B), a);
+			cairo_fill_preserve(cr);
+
+			cairo_set_source_rgba(cr, rgb_create(color[i]), a);
+			cairo_stroke(cr);
+		}
+
+		cairo_translate(cr, m_button + w_button, 0.0);
+	}
+
+	cairo_identity_matrix(cr);
+
 	cairo_pattern_destroy(pattern);
 }
 
@@ -426,6 +473,19 @@ static void draw_create_surf(menu_t *menu, uint32_t w, uint32_t h, void* data)
 static void draw_create_font(menu_t *menu)
 {
     menu->draw.font = pango_font_description_from_string("Sans");
+}
+
+static void clear_buttons(menu_t *menu, cairo_t *cr)
+{
+	for (int i = 0; i < 5; i++)
+	{
+		if (menu_get_dirty(menu, i))
+		{
+			double x = x_button + (w_button + m_button) * i;
+			double y = y_button;
+			cairo_rectangle(cr, x, y, w_button, h_button);
+		}
+	}
 }
 
 void menu_draw_create(menu_t *menu, uint32_t w, uint32_t h, void *data)
@@ -448,13 +508,29 @@ void menu_draw_delete(menu_t *menu, void **data)
 
 void menu_draw_update(menu_t *menu, double x, double y)
 {
+	{
+		const double width = 5 * w_button * 4 * m_button;
+		const double delta = (x - x_button);
 
+		if ((0 <= delta) && (delta <= width))
+		{
+			const int n = delta / (w_button + m_button);
+			const double _x = delta - (n + 0.5) * w_button;
+			const double _y = y - (y_button + 0.5 * h_button);
+			if ((_x * _x) + (_y * _y) <= (60.0 * 60.0))
+			{
+				menu_set_hover(menu, n);
+			}
+		}
+	}
+	
 }
 void menu_draw_render(menu_t *menu)
 {
 	cairo_t *cr = cairo_create(menu->draw.surf);
 
-
+	clear_buttons(menu, cr);
+	cairo_grad(cr, 1400.0, 0.7, 1.0);
 
 	PangoLayout *font_layout = pango_cairo_create_layout(cr);
 

@@ -6,9 +6,17 @@ typedef struct _PangoFontDescription PangoFontDescription;
 
 typedef enum {
 
+	button_firmware,
+	button_logout,
+	button_hibernate,
+	button_reboot,
+	button_shutdown,
 
     button_count,
     ui_start = button_count - 1,
+
+	ui_calendar,
+	ui_list,
 
 	ui_count,
 
